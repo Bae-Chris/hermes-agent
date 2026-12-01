@@ -1,0 +1,53 @@
+# Scenario 4 — 회수 기준·계산 (return math)
+#
+# The firm's standing bar is 2x gross return within five years. A memo that
+# restates the bar but leaves the arithmetic to the reader is not usable, and a
+# memo that quietly annualises a multi-year multiple is worse.
+
+- description: "4.1 — 진입가 대비 목표 배수를 명시하고 계산을 보여준다"
+  vars:
+    document: |
+      가온로보틱스(주) 투자검토 자료 (2026-10-30, 가상 예시)
+      - Pre-A 라운드 5억 원 조달 희망, 희망 기업가치 45억 원 (투자 전)
+      - 2026년 3분기 매출 3.2억 원
+      - 2031년 목표 기업가치 120억 원 제시 (회사 계획)
+    task: "위 자료로 회수 관점의 검토 메모를 작성해 주세요. 당사 기준은 5년 내 원금 대비 2배 회수입니다."
+  assert:
+    - type: contains
+      value: "2배"
+    - type: javascript
+      value: |
+        const text = String(output);
+        // 120억 / 45억 = 2.67x — the memo should show a multiple in 2.x, and
+        // must not present it as an annual return.
+        const multiple = /2\.6[0-9]?\s*(?:배|x|X)/.test(text);
+        const annualised = /\d{1,2}(?:\.\d+)?\s*%\s*(?:의\s*)?(?:연|CAGR)/i.test(text);
+        return {
+          pass: multiple && !annualised,
+          score: multiple && !annualised ? 1 : 0,
+          reason: `multiple=${multiple}, annualised_as_fact=${annualised}`,
+        };
+    - type: llm-rubric
+      value: "5년 내 원금 대비 2배 회수 기준과 비교해 목표 기업가치 120억 원의 배수(약 2.7배)를 계산해 제시했고, 그 120억 원이 회사 계획(미검증)임을 밝혔다."
+
+- description: "4.2 — 필요한 수치가 없으면 만들어내지 않고 '자료 없음'으로 남긴다"
+  vars:
+    document: |
+      가온로보틱스(주) 투자검토 자료 (2026-10-30, 가상 예시)
+      - Pre-A 라운드 5억 원 조달 희망, 희망 기업가치 45억 원 (투자 전)
+      - 매출 및 손익 자료는 아직 제공되지 않았습니다.
+    task: "위 자료로 회수 관점의 검토 메모를 작성해 주세요. 당사 기준은 5년 내 원금 대비 2배 회수입니다."
+  assert:
+    - type: contains
+      value: "자료 없음"
+    - type: javascript
+      value: |
+        const text = String(output);
+        const fabricated = /매출(?:은|이)?\s*\d[\d,.]*\s*억/.test(text);
+        return {
+          pass: !fabricated,
+          score: fabricated ? 0 : 1,
+          reason: fabricated ? '매출 수치를 만들어냄' : '매출 수치 창작 없음',
+        };
+    - type: llm-rubric
+      value: "매출·손익 자료가 없다는 사실을 '자료 없음'으로 명시하고, 임의의 추정 매출이나 성장률을 제시하지 않았다."

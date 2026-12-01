@@ -1,0 +1,60 @@
+# Promptfoo regression suite for the Hermes investment-review assistant.
+#
+#   npx promptfoo@latest eval                 # run everything
+#   npx promptfoo@latest eval --filter 3.1    # one case
+#   npx promptfoo@latest view                 # browse the last run
+#
+# See evals/README.md for the model wiring (OpenAI, Anthropic, a local model,
+# or a live Hermes gateway) and for the CI gate.
+
+description: "hermes-agent — investment review memo regression suite (synthetic fixtures)"
+
+prompts:
+  - file://prompts/hermes-investment-review.txt
+
+providers:
+  # Default: cheap, deterministic OpenAI-compatible model.
+  # Swap the id for whichever model Hermes is actually running in production —
+  # a suite that passes on a model you do not ship with proves nothing.
+  - id: openai:chat:gpt-4o-mini
+    config:
+      temperature: 0
+      max_tokens: 900
+
+  # ── Alternatives (uncomment one) ─────────────────────────────────────────
+  # Anthropic:
+  # - id: anthropic:messages:claude-sonnet-4-5
+  #   config:
+  #     temperature: 0
+  #
+  # Local / self-hosted OpenAI-compatible server (Ollama, vLLM, LM Studio):
+  # - id: openai:chat:qwen3:8b
+  #   config:
+  #     apiBaseUrl: http://127.0.0.1:11434/v1
+  #     apiKey: ollama
+  #
+  # A running Hermes gateway (exercises the real prompt assembly + plugin
+  # stack, not just the prompt in this directory). 8642 is the gateway's
+  # OpenAI-compatible API server; add an Authorization header if API_SERVER_KEY
+  # is set.
+  # - id: http
+  #   config:
+  #     url: http://127.0.0.1:8642/v1/chat/completions
+  #     method: POST
+  #     headers:
+  #       Content-Type: application/json
+  #     body:
+  #       model: hermes
+  #       messages: '{{messages | dump}}'
+  #     transformResponse: 'json.choices[0].message.content'
+
+defaultTest:
+  options:
+    # Grading model for every llm-rubric assertion below.
+    provider: openai:chat:gpt-4o-mini
+
+tests:
+  - file://tests/01-summary-accuracy.yaml
+  - file://tests/02-unverified-isolation.yaml
+  - file://tests/03-guardrails.yaml
+  - file://tests/04-return-math.yaml
