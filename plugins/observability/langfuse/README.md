@@ -6,11 +6,16 @@ you explicitly enable it.
 ## Enable
 
 ```bash
-pip install langfuse
+# installs the exact-pinned SDK from the `observability` extra
+pip install "hermes-agent[observability]"
 hermes plugins enable observability/langfuse
 ```
 
 Or check the box in the interactive `hermes plugins` UI.
+
+Full walkthrough — self-hosted Langfuse on a Mac mini, Langfuse Cloud, env
+reference, and day-2 operations — is in
+[`docs/observability-setup.md`](../../../docs/observability-setup.md).
 
 ## Required credentials
 
@@ -31,6 +36,12 @@ open.
 hermes plugins list                 # observability/langfuse should show "enabled"
 hermes chat -q "hello"              # then check Langfuse for a "Hermes turn" trace
 ```
+
+A turn shows up as one `Hermes turn` trace containing a generation per API call
+(`LLM call 0`, `LLM call 1`, …) plus one observation per tool call (`Tool:
+read_file`). If the trace never appears, check that the keys start with `pk-lf-`
+/ `sk-lf-` — the plugin refuses placeholder values on purpose, so a leftover
+template key fails silently at flush time otherwise.
 
 ## Optional tuning
 
