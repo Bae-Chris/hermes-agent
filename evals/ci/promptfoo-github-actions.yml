@@ -1,0 +1,54 @@
+# Promptfoo eval gate — copy to .github/workflows/promptfoo-evals.yml
+#
+# Kept outside .github/workflows/ so it does not run (and bill) on every PR of
+# this repository out of the box. Enable it with:
+#
+#   cp evals/ci/promptfoo-github-actions.yml .github/workflows/promptfoo-evals.yml
+#   gh secret set OPENAI_API_KEY
+#
+# See evals/README.md for the cases and for switching the model under test.
+
+name: Promptfoo evals
+
+on:
+  pull_request:
+    paths:
+      - "evals/**"
+      - "prompts/**"
+      - ".github/workflows/promptfoo-evals.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write   # optional: used by the sticky comment below
+
+jobs:
+  eval:
+    name: investment review suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run the suite
+        run: |
+          npx --yes promptfoo@latest eval \
+            --config evals/promptfooconfig.yaml \
+            --output evals/.results.json \
+            --no-cache
+        # Non-zero exit on the first failed assertion — that is the gate.
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: promptfoo-results
+          path: evals/.results.json
+          retention-days: 30

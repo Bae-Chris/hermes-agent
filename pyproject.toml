@@ -84,6 +84,15 @@ modal = ["modal==1.3.4"]
 daytona = ["daytona==0.155.0"]
 vercel = ["vercel==0.5.7"]
 hindsight = ["hindsight-client==0.6.1"]
+# Langfuse observability — the SDK behind the bundled
+# `observability/langfuse` plugin (traces every turn, LLM call, and tool
+# call to Langfuse Cloud or a self-hosted instance).  Opt-in: the plugin's
+# six hooks are inert until this extra is installed AND the plugin is
+# enabled via `hermes plugins enable observability/langfuse`, so it stays
+# out of `[all]` under the same rule as the other opt-in backends above.
+# The plugin targets the OTel-based SDK (3.x+); see
+# docs/observability-setup.md for the self-hosted Mac mini recipe.
+observability = ["langfuse==5.2.0"]
 dev = ["debugpy==1.8.20", "pytest==9.0.2", "pytest-asyncio==1.3.0", "pytest-timeout==2.4.0", "mcp==1.26.0", "ty==0.0.21", "ruff==0.15.10"]
 messaging = ["python-telegram-bot[webhooks]==22.6", "discord.py[voice]==2.7.1", "aiohttp==3.13.3", "brotlicffi==1.2.0.1", "slack-bolt==1.27.0", "slack-sdk==3.40.1", "qrcode==7.4.2"]
 cron = []  # croniter is now a core dependency; this extra kept for back-compat

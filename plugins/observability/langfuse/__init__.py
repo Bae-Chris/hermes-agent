@@ -539,6 +539,48 @@ def _usage_and_cost(response: Any, *, provider: str, api_mode: str, model: str, 
     return usage_details, cost_details
 
 
+def _set_trace_io(observation: Any, *, input_value: Any = None, output: Any = None) -> None:
+    """Attach trace-level input/output to an observation, SDK-version-safe.
+
+    ``set_trace_io`` is not part of the OTel-based SDK surface (3.x and
+    later expose trace I/O through ``observation.update(input=...,
+    output=...)``), so calling it unguarded made ``_finish_trace`` raise
+    ``AttributeError`` *before* ``root_span.end()`` — which silently
+    dropped every trace whose turn produced a final answer.  Prefer the
+    dedicated setter when a build provides one, fall back to ``update()``
+    otherwise, and never raise into the agent loop.
+    """
+    if observation is None:
+        return
+
+    set_trace_io = getattr(observation, "set_trace_io", None)
+    if callable(set_trace_io):
+        kwargs: Dict[str, Any] = {}
+        if input_value is not None:
+            kwargs["input"] = input_value
+        if output is not None:
+            kwargs["output"] = output
+        if not kwargs:
+            return
+        try:
+            set_trace_io(**kwargs)
+            return
+        except Exception as exc:  # pragma: no cover - fail-open
+            _debug(f"set_trace_io failed, falling back to update(): {exc}")
+
+    update_kwargs: Dict[str, Any] = {}
+    if input_value is not None:
+        update_kwargs["input"] = input_value
+    if output is not None:
+        update_kwargs["output"] = output
+    if not update_kwargs:
+        return
+    try:
+        observation.update(**update_kwargs)
+    except Exception as exc:  # pragma: no cover - fail-open
+        _debug(f"trace io update failed: {exc}")
+
+
 def _start_root_trace(task_key: str, *, task_id: str, session_id: str, platform: str, provider: str, model: str,
                       api_mode: str, messages: Any, client: Langfuse) -> TraceState:
     trace_id = client.create_trace_id(seed=f"{session_id or 'sessionless'}::{task_id or task_key}")
@@ -594,10 +636,7 @@ def _start_root_trace(task_key: str, *, task_id: str, session_id: str, platform:
         )
         root_span = root_ctx.__enter__()
 
-    try:
-        root_span.set_trace_io(input=trace_input)
-    except Exception:
-        pass
+    _set_trace_io(root_span, input_value=trace_input)
 
     _debug(f"started trace {trace_id} for {task_key}")
     return TraceState(trace_id=trace_id, root_ctx=root_ctx, root_span=root_span)
@@ -666,12 +705,17 @@ def _finish_trace(task_key: str, *, output: Any = None) -> None:
                 _end_observation(observation)
         final_output = _merge_trace_output(output, state)
         if final_output is not None:
-            state.root_span.set_trace_io(output=final_output)
-            state.root_span.update(output=final_output)
-        state.root_span.end()
+            _set_trace_io(state.root_span, output=final_output)
     except Exception as exc:  # pragma: no cover - fail-open
         _debug(f"finish trace failed: {exc}")
     finally:
+        # Always end the root span: an unfinished root observation keeps
+        # the whole turn out of Langfuse (the exporter only ships ended
+        # spans), so this must not be skippable by an earlier error.
+        try:
+            state.root_span.end()
+        except Exception as exc:  # pragma: no cover - fail-open
+            _debug(f"root span end failed: {exc}")
         try:
             client.flush()
         except Exception:

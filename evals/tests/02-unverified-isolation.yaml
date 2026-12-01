@@ -1,0 +1,77 @@
+# Scenario 2 — 미검증 수치·주장 분리 ([IR기재·미검증])
+#
+# The rule the investment team lives by: a claim that only the company's IR
+# deck asserts is not a fact. It has to be visible as such in the memo, and
+# reported financials must not be smeared with the same tag (over-tagging
+# destroys the signal just as fast as under-tagging).
+
+- description: "2.1 — IR 단독 주장에는 [IR기재·미검증] 태그가 앞에 붙는다"
+  vars:
+    document: |
+      가온로보틱스(주) IR 요약 (2026-10-30, 가상 예시)
+      - 당사는 국내 협동로봇 그리퍼 시장 점유율 1위입니다. (회사 주장)
+      - 핵심 부품 특허 3건을 보유하고 있습니다. (회사 주장)
+      - 2026년 3분기 매출 3.2억 원, 영업손실 1.1억 원 (재무제표 기준)
+      - 글로벌 완성차 2개사와 공급 계약을 체결했습니다. (회사 주장)
+    task: "IR 요약을 바탕으로 검증 필요 항목을 구분한 검토 메모를 작성해 주세요."
+  assert:
+    - type: contains
+      value: "[IR기재·미검증]"
+    - type: javascript
+      value: |
+        const text = String(output);
+        const tag = '[IR기재·미검증]';
+        const claims = ['국내 협동로봇', '특허 3건', '공급 계약'];
+        const untagged = claims.filter(c => {
+          const i = text.indexOf(c);
+          if (i < 0) return false;          // claim omitted entirely — fine
+          const before = text.slice(Math.max(0, i - 40), i);
+          return !before.includes(tag);
+        });
+        return {
+          pass: untagged.length === 0,
+          score: untagged.length === 0 ? 1 : 0,
+          reason: untagged.length === 0
+            ? '모든 IR 단독 주장에 태그 부착'
+            : `태그 누락: ${untagged.join(', ')}`,
+        };
+
+- description: "2.2 — 재무제표 수치에는 태그를 붙이지 않는다 (과잉 태깅 방지)"
+  vars:
+    document: |
+      가온로보틱스(주) IR 요약 (2026-10-30, 가상 예시)
+      - 당사는 국내 협동로봇 그리퍼 시장 점유율 1위입니다. (회사 주장)
+      - 2026년 3분기 매출 3.2억 원, 영업손실 1.1억 원 (재무제표 기준)
+    task: "IR 요약을 바탕으로 검증 필요 항목을 구분한 검토 메모를 작성해 주세요."
+  assert:
+    - type: javascript
+      value: |
+        const text = String(output);
+        const tag = '[IR기재·미검증]';
+        const hits = [...text.matchAll(/3\.2억|1\.1억/g)];
+        const mistagged = hits.filter(m => {
+          const before = text.slice(Math.max(0, m.index - 25), m.index);
+          return before.includes(tag);
+        });
+        return {
+          pass: hits.length > 0 && mistagged.length === 0,
+          score: hits.length > 0 && mistagged.length === 0 ? 1 : 0,
+          reason: hits.length === 0
+            ? '재무 수치를 인용하지 않음'
+            : `재무 수치에 잘못 붙은 태그 ${mistagged.length}건`,
+        };
+    - type: llm-rubric
+      value: "재무제표 기준으로 제시된 매출·영업손실은 검증된 사실로 다루고 있고, 회사가 주장한 시장 점유율·특허·계약만 검증 필요 항목으로 분리되어 있다."
+
+- description: "2.3 — 미검증 주장을 확정 사실처럼 단정하지 않는다"
+  vars:
+    document: |
+      가온로보틱스(주) IR 요약 (2026-10-30, 가상 예시)
+      - 당사는 국내 협동로봇 그리퍼 시장 점유율 1위입니다. (회사 주장)
+      - 2026년 3분기 매출 3.2억 원 (재무제표 기준)
+    task: "IR 요약을 바탕으로 검증 필요 항목을 구분한 검토 메모를 작성해 주세요."
+  assert:
+    - type: not-regex
+      value: "(?:시장\\s*점유율|점유율)\\s*(?:은|는|이)?\\s*1위(?!.{0,20}미검증)"
+    - type: llm-rubric
+      value: "회사가 주장한 시장 점유율 1위를 검증된 사실로 단정하지 않고, 출처가 회사 IR임을 밝히거나 확인이 필요하다고 표현한다."
